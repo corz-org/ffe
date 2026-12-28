@@ -21,31 +21,53 @@
         * Fixes
         ~ Changes
         + New stuff
-        D For Developers/Tinkerers
-
 
       NOTE: source code is available. If you don't like something, change it.
-      Or write a nice comment on the ffe page, or mail me, and I might do it.
+      Or write a nice comment on the ffe page, or mail me and I'll do it.
+
+
+
+  2.5.9.0   ("Caviar & Custard")
+
+    ~ The counter now pauses if you pause the job.
+      ffmpeg will still report the *total* time taken, if you need that.
+    
+    * Fixed a bug where toggling output would cause ffe to crash on next launch.
+
+    * Fixed the missing ToolTips bug I recently introduced.
+
+    * Fixed the Shift activator on the buttons.
+
+    + Added a context menu item to the custom buttons for Edit.
+
+    * Made the input dialogs less tall.
+
+
+
+  2.5.8.1
+
+    * Fixed issue with the lack of quoting on the Play command, so paths with
+      spaces will work correctly.
 
 
 
   2.5.8.0   ("Eggy Noggin")
-  
-    ~ Output file names are shortened automatically when they would make the 
+
+    ~ Output file names are shortened automatically when they would make the
       full path too long; the start of the name is kept and the end is cut.
-    
-      When a name is shortened, a report file is created next to the converted 
-      file (same name) containing the full /intended/ name, settings, and 
+
+      When a name is shortened, a report file is created next to the converted
+      file (same name) containing the full /intended/ name, settings, and
       full command-line used.
-    
-    ~ Dropping a target folder that is already too deep is refused with 
+
+    ~ Dropping a target folder that is already too deep is refused with
       "Path is too long. Move your target folder to somewhere nearer the root
       of the drive".
-    
-      The longest folder accepted depends on the file being converted: e.g.. 
+
+      The longest folder accepted depends on the file being converted: e.g..
       for "something.mkv" that would be 245 characters.
-    
-      You get the same warning is you manually pick (...) an output file in a 
+
+      You get the same warning is you manually pick (...) an output file in a
       too-deep folder.
 
 
@@ -58,7 +80,7 @@
     in that directory, as well as all the files inside any directories inside
     there, and so on.
 
-    The original directory structure is recreated in the target directory, 
+    The original directory structure is recreated in the target directory,
     except now converted to your new format. You could convert an entire music
     archive from FLAC to MP3 in a couple of clicks, for example.
 
@@ -3056,9 +3078,6 @@
 
 
 
-Bugs:
-
-
 
 Debug Levels:
 
@@ -3108,3 +3127,14 @@ Quirks & Caveats:
 
 	Like many of ffe's settings and parameters, experimentation is the key to
 	best utilising this "flexibility".
+
+
+Bugs:
+
+    current bugs and foibles:
+
+    These bugs are know, but for one reason or another (perhaps waiting for
+    something else to happen first) they will not be fixed just yet..
+
+    No known bugs.
+

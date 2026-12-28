@@ -16,7 +16,7 @@ Global $oldFind = ""
 
 ; #FUNCTION# ====================================================================================================================
 ; Author ........: Gary Frost (gafrost)
-; Modified.......: Cor, 2021-03, for ffe. And renamed so it won't interfere.
+; Modified.......: corz.org, 2021-03, for ffe. And renamed so it won't interfere.
 ; ===============================================================================================================================
 Func _GUICtrlCustomEdit_Find($hWnd, $bReplace = False)
 
@@ -157,7 +157,7 @@ EndFunc   ;==>_GUICtrlCustomEdit_Find
 ;                  $iReplacements - # of occurances replaced
 ; Return values .:
 ; Author ........: Gary Frost (gafrost)
-; Modified.......: Cor, 2021-03, for ffe. And renamed so it won't interfere.
+; Modified.......: corz.org, 2021-03, for ffe. And renamed so it won't interfere.
 ; Remarks .......:
 ; Related .......: _GUICtrlCustomEdit_Find
 ; Link ..........:

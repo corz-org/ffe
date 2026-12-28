@@ -1,5 +1,5 @@
 #include-once
-global $corz_shared_version = "1.10.34"
+global $corz_shared_version = "1.10.37"
 
 ; corz.org apps essential shared functions.
 
@@ -54,7 +54,7 @@ global $about_app = "", $about_url = "", $about_log = "", $about_launch = "", $a
 
 
 ; This combo gets used a lot.
-global const $STR_STRIP_ENDS = $STR_STRIPLEADING + $STR_STRIPTRAILING
+global const $STR_STRIP_ENDS = BitOR($STR_STRIPLEADING, $STR_STRIPTRAILING)
 global const $SEPARATOR = "--------------------------------------------------------------------------------"
 
 ; Classic Windows MAX_PATH, including the terminating null.
@@ -521,7 +521,11 @@ func GUICtrlSetTipOptional($control_ID, $tip_text=default, $title=default, $icon
 	local $hToolTip = _GUIToolTip_Create(0, $style)
 
 	$options = BitOr($options, $TTF_SUBCLASS, $TTF_IDISHWND)
-	_GUIToolTip_AddTool($hToolTip, 0, $tip_text, $control_ID, default, default, default, default, $options, 0)
+	; Pass the control handle as the window too: with TTF_IDISHWND the ID is the
+	; handle, and a 0 window fails the x64 handle-mode check inside
+	; _GUIToolTip_AddTool (error 6) before TTM_ADDTOOL is sent, leaving the
+	; tooltip window empty. Same-process handle passes the check in both modes.
+	_GUIToolTip_AddTool($hToolTip, $control_ID, $tip_text, $control_ID, default, default, default, default, $options, 0)
 
 	; Time the pointer must remain stationary within a tool's bounding rectangle before the window appears.
 	_GUIToolTip_SetDelayTime($hToolTip, $TTDT_INITIAL, 400)	; (500ms)
@@ -954,9 +958,13 @@ func FixPathSlashes($string)
 	$string = ExpandMappedDrive($string)
 	; Watch out! We don't want to "fix" flags, like: del /f /q "C:\some/path\*"
 	$string = StringRegExpReplace($string, "(.+)([^ ])/", "\1\2\\")
-	if StringLeft($string, 2) = "\\" then return "\\" & StringReplace(StringTrimLeft($string, 2), "\\", "\")
-	$string = StringReplace($string, "\\", "\")
-	return $string
+	; Collapse doubled backslashes, keeping the leading pair of every
+	; UNC segment, at the string start and after each pipe.
+	local $fixed = $string
+	if StringLeft($fixed, 2) = "\\" then $fixed = StringTrimLeft($fixed, 2)
+	$fixed = StringRegExpReplace($fixed, "(?<!\|)\\\\", "\\")
+	if StringLeft($string, 2) = "\\" then $fixed = "\\" & $fixed
+	return $fixed
 endfunc
 
 
@@ -6735,7 +6743,6 @@ endfunc
 
 
 ; Automatic Version Checking.
-; See corz_essentials.au3 for more info
 ; requires.
 ;	#include <Date.au3>
 ;	#include <Misc.au3>
@@ -7949,6 +7956,7 @@ func SysInfoEnvClicked()
 	GUISetState(@SW_DISABLE, $sysinfo_gui)
 	DisplayEnvVars()
 	GUISetState(@SW_ENABLE, $sysinfo_gui)
+	WinActivate($sysinfo_gui)
 endfunc
 
 
@@ -8411,6 +8419,7 @@ func AboutBoxSysInfo()
 	GUISetState(@SW_DISABLE, $about_gui)
 	SysInfoBox($about_app)
 	GUISetState(@SW_ENABLE, $about_gui)
+	WinActivate($about_gui)
 endfunc
 
 
@@ -9340,20 +9349,23 @@ Func __LFN_Target_SetUnicodePrefix($sTarget)
     If (StringLen($sTarget) = 2 And StringRight($sTarget, 1) = ':') Or (StringLen($sTarget) = 3 And StringRight($sTarget, 2) = ':\') Then Return $sTarget ; $sTarget is a drive root
     If StringLeft($sTarget, 2) <> '\\' And StringMid($sTarget, 2, 1) <> ':' Then Return $sTarget ; $sTarget is a relative path
     ; before adding prefix, embody relative elements "\."
-    Local $iPos, $iPosPrevBackslash, $sSubstringToReplace
+; a "\." is only relative when a slash or the end follows it, otherwise
+; it starts a dotted name (e.g. ".thumbs") which must stay untouched
+    Local $iPos, $iStart = 1
+    Local $sNext
 
     While True
-        $iPos = StringInStr($sTarget, '\.')
+        $iPos = StringInStr($sTarget, '\.', 0, 1, $iStart)
         If $iPos = 0 Then ExitLoop
-        $iPosPrevBackslash = $iPos
+        $sNext = StringMid($sTarget, $iPos + 2, 1)
 
-        Do
-            $iPosPrevBackslash -= 1
-        Until StringMid($sTarget, $iPosPrevBackslash, 1) = '\' Or $iPos = 0
-
-        $sSubstringToReplace = StringMid($sTarget, $iPosPrevBackslash, $iPos - $iPosPrevBackslash + 3)
-        $sTarget = StringReplace($sTarget, $sSubstringToReplace, '', 1)
+        If $sNext = '\' Or $sNext = '' Then
+            $sTarget = StringLeft($sTarget, $iPos - 1) & StringMid($sTarget, $iPos + 2)
+        Else
+            $iStart = $iPos + 2
+        EndIf
     WEnd
+
 
     ; now add the unicode prefix and return
     If StringLeft($sTarget, 2) = '\\' Then

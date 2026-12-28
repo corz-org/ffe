@@ -1,6 +1,6 @@
-#AutoIt3Wrapper_Res_Fileversion=2.5.8.0
-global const $VERSION = "2.5.8.0"
-global $special_build = "Eggy Noggin"
+#AutoIt3Wrapper_Res_Fileversion=2.5.9.0
+global const $VERSION = "2.5.9.0"
+global $special_build = "Caviar & Custard"
 
 #cs
 
@@ -317,6 +317,7 @@ global $am_retain_exit_settings, $am_use_mediainfo, $am_save_reports, $am_log_ea
 global $check_quit_when_done, $check_shutdown_when_done, $am_about, $clean_outputfile_ext, $outputfile, $title_msg_string
 global $am_custom_buttons_columns, $custom_buttons_array, $preset_notes, $notes_prefix
 global $paused, $pause_is_global, $output_paused=false, $generate_script = false, $shifted = false, $timeout=false
+global $paused_accum_ms = 0, $pause_stamp = 0, $total_timestamp = 0
 global $portable = false, $delay_start_at = false, $loaded_exit_settings = false
 global $current_preset = $my_name
 global $ctxt_vcombo, $ctxt_acombo
@@ -652,12 +653,12 @@ else
 
 	; Start where we left off..
 	if $retain_exit_settings = $ON then
-		if not $launch_preset and not _IsPressed(10) and InArray($presets, $EXIT_PRESET) then
+		if not $launch_preset and not _IsPressed("10") and InArray($presets, $EXIT_PRESET) then
 			$preset_loaded = LoadPreset($EXIT_PRESET, true)
 			if $preset_loaded then $loaded_exit_settings = true
 			ConsoleAdd("Previous exit settings restored.", @ScriptLineNumber)
 		; Hold down SHIFT during launch to disable exit settings..
-		elseif _IsPressed(10) then
+		elseif _IsPressed("10") then
 			$retain_exit_settings = $OFF
 			IniWriteCheckBoxValue($ini_path, $my_name, "retain_exit_settings", $retain_exit_settings)
 			ConsoleAdd("Retain exit settings disabled.", @ScriptLineNumber)
@@ -1272,7 +1273,7 @@ func MakeGUI()
 							"WARNING: " & $MSG_LF & _
 							"Right-Clicking This Label DELETES The Output File.", $ttt)
 	GUICtrlSetResizing(-1, BitOr($GUI_DOCKLEFT, $GUI_DOCKTOP, $GUI_DOCKSIZE))
-	GUICtrlSetOnEvent(-1, "ToggleOutput")
+	GUICtrlSetOnEvent(-1, "ClickToggleOutput")
 
 
 
@@ -2573,7 +2574,7 @@ func DoIt()
 	debug("DoIt(): inputfile / outputfile: " & $inputfile & " / " & $outputfile, @ScriptLineNumber, 3);debug
 
 	; SHIFT held down or 'generate' set in switches..
-	if _IsPressed(10) or $do_gen then $generate_script = true
+	if _IsPressed("10") or $do_gen then $generate_script = true
 
 	if not $inputfile then
 		if not BrowseForInputFile() then return
@@ -2713,7 +2714,9 @@ func DoIt()
 
 	; Reset "made files" for this job..
 	redim $made_files[1]
-	local $total_timestamp = TimerInit()
+	$total_timestamp = TimerInit()
+	$paused_accum_ms = 0
+	$pause_stamp = 0
 	local $secprt, $thistime
 
 
@@ -2837,6 +2840,7 @@ func DoIt()
 
 			ProcessSetPriority($ffmpeg, $cpu_priority)
 			local $timestamp = TimerInit()
+			local $paused_before_ms = $paused_accum_ms
 			local $console_out
 
 			local $ease_time
@@ -2848,7 +2852,11 @@ func DoIt()
 
 				Sleep(50)
 				if $time_in_title = $ON and Mod($ease_time, 10) = 0 then
-					SetWinTitleText($title_msg_string & "      [" & SecondsToDHMS(TimerDiff($total_timestamp)/1000, true) & "]")
+					if $paused then
+						SetWinTitleText($title_msg_string & "      [paused @ " & SecondsToDHMS((TimerDiff($total_timestamp)-EncodingPausedMs())/1000, true) & "]")
+					else
+						SetWinTitleText($title_msg_string & "      [" & SecondsToDHMS((TimerDiff($total_timestamp)-EncodingPausedMs())/1000, true) & "]")
+					endif
 				endif
 				; Capture Output..
 				$console_out = StdErrRead($ffmpeg)
@@ -2889,7 +2897,7 @@ func DoIt()
 			ProcessClose($ffmpeg)
 			StdioClose($ffmpeg)
 
-			$thistime = TimerDiff($timestamp)/1000
+			$thistime = (TimerDiff($timestamp)-EncodingPausedMs($paused_before_ms))/1000
 			$secprt = "	(" & Round($thistime, 2) & " seconds)"
 			if $thistime <= 60 then $secprt = ""
 
@@ -3003,7 +3011,7 @@ func DoIt()
 	; Report total time for batch..
 	if $run_files[0] > 1 then
 
-		$thistime = TimerDiff($total_timestamp)/1000
+		$thistime = (TimerDiff($total_timestamp)-EncodingPausedMs())/1000
 		$secprt = "	(" & Round($thistime, 2) & " seconds)"
 		if $thistime <= 60 then $secprt = ""
 		$msg =  $LOG_LF & "Batch completed in " & SecondsToDHMS($thistime) & $secprt & $LOG_LF & _
@@ -3149,7 +3157,7 @@ endfunc
 func LoadPreset($this_preset="", $init=false)
 
 	local $ctrldown = false
-	if _IsPressed(11) then $ctrldown = true
+	if _IsPressed("11") then $ctrldown = true
 
 	debug("", @ScriptLineNumber, 6);debug
 	debug("", @ScriptLineNumber, 6);debug
@@ -3453,7 +3461,7 @@ endfunc
 
 func ButtSavePreset()
 	local $this_preset = GUICtrlRead($combo_presets)
-	if $this_preset = $my_name and not _IsPressed(10) then
+	if $this_preset = $my_name and not _IsPressed("10") then
 		DialogOpen()
 		local $replace_defaults = MsgBox($MB_YESNO+$MB_TASKMODAL, "Are you SURE?", _
 					"If you use the name " & $my_name & ", your settings will become the defaults, " & $MSG_LF & _
@@ -3506,7 +3514,7 @@ func SavePreset($this_preset)
 
 
 	$presets = IniReadSectionNames($ini_path)
-	if InArray($presets, $this_preset) and $this_preset <> $my_name  and $this_preset <> $EXIT_PRESET and not _IsPressed(10) then
+	if InArray($presets, $this_preset) and $this_preset <> $my_name  and $this_preset <> $EXIT_PRESET and not _IsPressed("10") then
 		DialogOpen()
 		local $replaceit = MsgBox(4, "Replace Preset?", "That preset exists!" & $MSG_LF & "Do you wish to replace it?", 30, $ffeGUI)
 		DialogClose()
@@ -3637,7 +3645,7 @@ endfunc
 
 func WipePreset()
 
-	if _IsPressed(10) then return RestoreBackupPreset()
+	if _IsPressed("10") then return RestoreBackupPreset()
 
 	local $this_preset = GUICtrlRead($combo_presets)
 	if not $this_preset then return
@@ -3896,7 +3904,7 @@ func MenuRenamePreset()
 
 	DialogOpen()
 	local $new_preset_name = CorzFancyInputBox("Rename Preset.. ", _
-		"Enter a new name for the preset.. ", $current_preset , "" , 350, 95, default, default, 0, $ffeGUI)
+		"Enter a new name for the preset.. ", $current_preset , "" , 350, default, default, default, 0, $ffeGUI)
 	DialogClose()
 
 	debug("$new_preset_name: " & $new_preset_name, @ScriptLineNumber, 8);debug
@@ -4461,7 +4469,7 @@ func GetDroppedItem()
 
 	local $real_file
 	; Shift Key down..
-	if _IsPressed(10) then
+	if _IsPressed("10") then
 		$real_file = @GUI_DRAGFILE
 	else
 		$real_file = LnkToReal(@GUI_DRAGFILE)
@@ -4575,7 +4583,7 @@ func DoAutoCrop()
 	debug("DoAutoCrop()...", @ScriptLineNumber, 5);debug
 
 	local $shift_down = false
-	if _IsPressed(10) then $shift_down = true
+	if _IsPressed("10") then $shift_down = true
 
 	local $test_file = ffeDeTokenizeString(GUICtrlRead($inp_inputfile))
 
@@ -4955,7 +4963,7 @@ func EditFFmpegTask()
 	DialogOpen()
 	; They can enter an empty value, no problem.
 	local $new_ffmpeg_command = CorzFancyInputBox("New FFmpeg Command.. ", _
-		"Enter a command for the FFmpeg button (you can use @tokens).. ", $ffmpeg_command, "", 350, 95, default, default, 0, $ffeGUI)
+		"Enter a command for the FFmpeg button (you can use @tokens).. ", $ffmpeg_command, "", 350, default, default, default, 0, $ffeGUI)
 	if @error = 0 then
 		$new_ffmpeg_command = ffeTokenizeString($new_ffmpeg_command)
 		if $ffmpeg_command <> $new_ffmpeg_command then
@@ -4979,7 +4987,7 @@ func EditFFplayTask()
 	$ffplay_command = IniRead($ini_path, $my_name, "ffplay_command", "-help")
 	DialogOpen()
 	local $new_ffplay_command = CorzFancyInputBox("New FFplay Command.. ", _
-		"Enter a command for the FFplay button (you can use @tokens).. ", $ffplay_command, "", 350, 95, default, default, 0, $ffeGUI)
+		"Enter a command for the FFplay button (you can use @tokens).. ", $ffplay_command, "", 350, default, default, default, 0, $ffeGUI)
 	if @error = 0 then
 		$new_ffplay_command = ffeTokenizeString($new_ffplay_command)
 		if $ffplay_command <> $new_ffplay_command then
@@ -5265,7 +5273,7 @@ func SpecifyPostFileCommand()
 	local $user_command = CorzFancyInputBox("Post-File Command..",	_
 		"Enter the FULL command. Put quotes around any paths with spaces. " & $MSG_LF & _
 		"NOTE: You can drag files into this input. You can also use @tokens.", _
-	$post_file_command, "", @DesktopWidth/2, 115, default, default, 0, $ffeGUI)
+	$post_file_command, "", @DesktopWidth/2, default, default, default, 0, $ffeGUI)
 	switch @error
 		case 1
 			ConsoleAdd("Dialog cancelled. Post-File Command still: '" & $post_file_command & "'.", @ScriptLineNumber)
@@ -5292,7 +5300,7 @@ func CreateJobCommands(ByRef $commands_file, $type, $do_edit=true)
 	DialogOpen()
 	local $user_prc_filename = CorzFancyInputBox( "Specify A " & $type & " Commands File.. ", _
 						"Please specify the location of the " & $type & " Commands file.. " & $MSG_LF & _
-						"NOTE: You can drag files into this input. You can also use @Tokens.", $def_input , "" , @DesktopWidth/2, 115, _
+						"NOTE: You can drag files into this input. You can also use @Tokens.", $def_input , "" , @DesktopWidth/2, default, _
 						default, default, 0, $ffeGUI)
 	DialogClose()
 	if $user_prc_filename then
@@ -6301,6 +6309,7 @@ func LoadCustomButtonData()
 	if IsArray($custom_buttons_array) then
 		if $custom_buttons_array[0][0] > 500 then $custom_buttons_array[0][0] = 500
 		global $custom_buttons[$custom_buttons_array[0][0]+1]
+		global $custom_buttons_edit_menu[$custom_buttons_array[0][0]+1]
 		global $custom_buttons_rename_menu[$custom_buttons_array[0][0]+1]
 		global $custom_buttons_delete_menu[$custom_buttons_array[0][0]+1]
 		global $custom_buttons_notes[$custom_buttons_array[0][0]+1]
@@ -6368,6 +6377,9 @@ func CreateButtonGrid()
 			GUICtrlSetResizing(-1, BitOr($GUI_DOCKTOP, $GUI_DOCKLEFT, $GUI_DOCKSIZE))
 			GUICtrlSetFont(-1, $custom_buttons_font_size)
 			$bmenu = GUICtrlCreateContextMenu($custom_buttons[$i])
+			$custom_buttons_edit_menu[$i] = GUICtrlCreateMenuItem("Edit " & $custom_buttons_array[$i][0], $bmenu)
+			GUICtrlSetOnEvent(-1, "EditButton")
+			GUICtrlCreateMenuItem("", $bmenu)
 			$custom_buttons_rename_menu[$i] = GUICtrlCreateMenuItem("Rename:  """ & $custom_buttons_array[$i][0] & '"', $bmenu)
 			GUICtrlSetOnEvent(-1, "RenameButton")
 			GUICtrlCreateMenuItem("", $bmenu)
@@ -6421,8 +6433,8 @@ endfunc
 func DoCustomButtonAction($edit_only=false, $clicked=@GUI_CtrlId)
 
 	local $do_edit, $do_input_args
-	if _IsPressed(10) or $edit_only then $do_edit = true
-	if _IsPressed(11) then $do_input_args = true
+	if _IsPressed("10") or $edit_only then $do_edit = true
+	if _IsPressed("11") then $do_input_args = true
 
 	local $clicked_butt = InArray($custom_buttons, $clicked)	; returns index of match
 	if $clicked_butt < 1 or $clicked_butt > $custom_buttons_array[0][0] then
@@ -6437,14 +6449,14 @@ func DoCustomButtonAction($edit_only=false, $clicked=@GUI_CtrlId)
 		local $edit_butt_name = CorzFancyInputBox("Custom Button Name.. ",	_
 			"Specify a name for the custom button.. " & $MSG_LF & _
 			"Enter a new name to create a new button.", $custom_buttons_array[$clicked_butt][0] , _
-			"" , 350 , 117, default, default, 0, $ffeGUI)
+			"" , 350 , default, default, default, 0, $ffeGUI)
 		DialogClose()
 		if not $edit_butt_name then return
 
 		DialogOpen()
 		local $edit_butt_args = CorzFancyInputBox("Arguments.. ", "Enter the arguments for the " & '"' & _
 			StringReplace($edit_butt_name, "&", "") & "" &  " custom button.. ", $this_command , "" , _
-			480, 100, default, default, 0, $ffeGUI)
+			480, default, default, default, 0, $ffeGUI)
 		DialogClose()
 		if not $edit_butt_args then return
 
@@ -6452,7 +6464,7 @@ func DoCustomButtonAction($edit_only=false, $clicked=@GUI_CtrlId)
 		local $edit_butt_notes = _
 			CorzFancyInputBox("notes.. ", "Optionally, enter any explanatory notes for .. " & '"' & _
 			StringReplace($edit_butt_name, "&", "") & '"..', StringReplace($custom_buttons_notes[$clicked_butt], $LOG_LF, '\n') , "" , _
-			@DesktopWidth/2, 100, default, default, 0, $ffeGUI)
+			@DesktopWidth/2, default, default, default, 0, $ffeGUI)
 		if @error = 1 then
 			if $custom_buttons_notes[$clicked_butt] then
 				$edit_butt_notes = $custom_buttons_notes[$clicked_butt]
@@ -6515,7 +6527,7 @@ func RenameButton()
 	endif
 	DialogOpen()
 	local $edit_butt_name = CorzFancyInputBox("Custom Button Name.. ", "Specify a new name for this custom button.. ", _
-																$custom_buttons_array[$clicked_butt][0] , "" , 300, 94)
+																$custom_buttons_array[$clicked_butt][0] , "" , 300, default)
 	DialogClose()
 	; Case-Sensitive Match - User can change case of button ok..
 	if not $edit_butt_name or $edit_butt_name == $custom_buttons_array[$clicked_butt][0] then return
@@ -6573,6 +6585,21 @@ endfunc
 
 
 
+; Edit a custom button from its context menu, opening the same name, arguments
+; and notes dialogs as Shift+Click, without applying the button afterwards.
+; Reads the clicked menu item in @GUI_CtrlId and the button arrays; returns
+; nothing. Called only as the Edit menu item event, once per menu selection.
+func EditButton()
+	local $clicked_butt = InArray($custom_buttons_edit_menu, @GUI_CtrlId)
+	if $clicked_butt < 1 or $clicked_butt > $custom_buttons_array[0][0] then
+		ConsoleAdd("Custom button out of bounds!", @ScriptLineNumber)
+		return
+	endif
+	DoCustomButtonAction(true, $custom_buttons[$clicked_butt])
+endfunc
+
+
+
 
 func SetPresetDefExtension()
 	ChooseDefaultExtension(true)
@@ -6610,7 +6637,7 @@ func ChooseDefaultExtension($preset_level=false)
 		"You can use any extension you want. No need for the dot (.) here. " & $MSG_LF & _
 		"NOTE: Under most circumstances you DO NOT need to alter this. " & $MSG_LF & _
 		"File extension mapping is handled internally by ffe. Be Careful!", $default_extension , _
-		"" , 440, 128, default, default, 0, $ffeGUI)
+		"" , 440, default, default, default, 0, $ffeGUI)
 	DialogClose()
 	CLT($edit_default_extension, ".")
 
@@ -6811,8 +6838,8 @@ endfunc
 func ClickResetEverything()
 	local $shiftdown = false
 	local $ctrldown = false
-	if _IsPressed(10) then $shiftdown = true
-	if _IsPressed(11) then $ctrldown = true
+	if _IsPressed("10") then $shiftdown = true
+	if _IsPressed("11") then $ctrldown = true
 	DoClickResetEverything($shiftdown, $ctrldown)
 endfunc
 
@@ -6884,7 +6911,7 @@ endfunc
 
 
 func AddShortTestParam()
-	if _IsPressed(10) then UserEditShortTestParams()
+	if _IsPressed("10") then UserEditShortTestParams()
 	AddRemoveParam(GUICtrlRead($inp_extra_args), "-frames:v " & $short_test_frames, $inp_extra_args)
 endfunc
 
@@ -6895,7 +6922,7 @@ func UserEditShortTestParams()
 	DialogOpen()
 	local $user_frames = CorzFancyInputBox("Short Test Frames.. ", _
 		"Specify a number of frames for the short test button.. ", $short_test_frames , "" , _
-														370, 100, default, default, 0, $ffeGUI)
+														370, default, default, default, 0, $ffeGUI)
 	DialogClose()
 	if $user_frames then
 
@@ -6933,7 +6960,7 @@ func UserEditCropTestFrames($in_crop_frames=default, $save_as_default=false)
 
 	DialogOpen()
 	local $new_auto_crop_frames = CorzFancyInputBox($dialog_title, _
-		"Enter the number of frames to interrogate.. ", $in_crop_frames, "", 350, 95, default, default, 0, $ffeGUI)
+		"Enter the number of frames to interrogate.. ", $in_crop_frames, "", 350, default, default, default, 0, $ffeGUI)
 	if @error = 0 then
 		if $in_crop_frames <> $new_auto_crop_frames then
 			$in_crop_frames = $new_auto_crop_frames
@@ -7217,21 +7244,21 @@ func EnterHelpButtonDetails($title, $filename, $command, $sel1=0, $sel2=-1, $sel
 
 	DialogOpen()
 	local $butt_title = CorzFancyInputBox("Help Button Title.. ",	_
-		"Specify a title for the help button.. ", $title, "", 350 , 90, default, default, 0, $ffeGUI, _
+		"Specify a title for the help button.. ", $title, "", 350 , default, default, default, 0, $ffeGUI, _
 																default, default, default, $sel1, $sel2)
 	DialogClose()
 	if not $butt_title then return false
 
 	DialogOpen()
 	local $butt_filename = CorzFancyInputBox("Help File Name.. ",	_
-		"Specify a file name for this (saved) help.. ", $filename, "", 350 , 90, default, default, 0, $ffeGUI, _
+		"Specify a file name for this (saved) help.. ", $filename, "", 350 , default, default, default, 0, $ffeGUI, _
 																	default, default, default, $sel3, $sel4)
 	DialogClose()
 	if not $butt_filename then return false
 
 	DialogOpen()
 	local $butt_command = CorzFancyInputBox("FFmpeg Command.. ",	_
-		"Specify the FFmpeg command used to output this help file. ", $command, "", 350 , 90, default, default, 0, $ffeGUI, _
+		"Specify the FFmpeg command used to output this help file. ", $command, "", 350 , default, default, default, 0, $ffeGUI, _
 																		default, default, default, $sel5, $sel6)
 	DialogClose()
 	if not $butt_command then return false
@@ -7303,7 +7330,7 @@ func HelpMeNow()
 
 	; SHIFT+Click to open in viewer/editor..	(grab NOW!)
 	local $shift_open = false
-	if _IsPressed(10) then $shift_open = true
+	if _IsPressed("10") then $shift_open = true
 
 	local $my_help_entry = StringSplit($help_texts[$clicked_butt], "|")
 
@@ -8024,11 +8051,13 @@ endfunc
 
 ; Other preset-level toggles..
 
-; Enable/disable output (for image sequences, etc.)..
-func ToggleOutput()
+; Opens the output folder on Shift+click of the output label, otherwise toggles output.
+; Runs only as the label event. ToggleOutput() reads no @GUI_CtrlId, because preset
+; loading calls ToggleOutput() directly, outside any GUI event, where reading
+; @GUI_CtrlId stops the script with "Unknown macro".
+func ClickToggleOutput()
 
-	; Only the label click can open the folder. Preset loading calls this too.
-	if @GUI_CtrlId = $lab_outputfile and _IsPressed($VK_SHIFT) then
+	if _IsPressed("10") then
 		local $output_path = ffeDeTokenizeString(GUICtrlRead($inp_outputfile))
 		if IsDir($output_path) then
 			ConsoleAdd("Opening Output Dir: " & $output_path, @ScriptLineNumber)
@@ -8039,6 +8068,12 @@ func ToggleOutput()
 		endif
 		return
 	endif
+
+	ToggleOutput()
+endfunc
+
+; Enable/disable output (for image sequences, etc.)..
+func ToggleOutput()
 
 	$altered_do_output = true
 	if $do_output = $ON then
@@ -8206,16 +8241,29 @@ func HK_RunningAbortBatch()
 	endif
 endfunc
 
+; Paused time in milliseconds above a baseline, so elapsed timers can report
+; encoding time only. Reads $paused, $pause_stamp and $paused_accum_ms plus
+; the baseline from the caller; returns accumulated paused time including the
+; current pause when paused. Called by the title counter and on job timing.
+func EncodingPausedMs($baseline_ms=0)
+	local $paused_ms = $paused_accum_ms - $baseline_ms
+	if $paused and $pause_stamp then $paused_ms += TimerDiff($pause_stamp)
+	return $paused_ms
+endfunc
+
 func HK_ProcessPauseSuspend()
 	if WinActive($ffeGUI) or $pause_is_global = $ON then
 		if $paused then
+			if $pause_stamp then $paused_accum_ms += TimerDiff($pause_stamp)
+			$pause_stamp = 0
 			$paused = false
 			ProcessSuspendResume($ffmpeg, false)
 			SetWinTitleText($title_msg_string)
 		else
 			$paused = true
+			$pause_stamp = TimerInit()
 			ProcessSuspendResume($ffmpeg)
-			SetWinTitleText($title_msg_string & " (Paused)")
+			SetWinTitleText($title_msg_string & "      [paused @ " & SecondsToDHMS((TimerDiff($total_timestamp)-EncodingPausedMs())/1000, true) & "]")
 		endif
 	else
 		HotKeySet("{SCROLLLOCK}")
@@ -8259,7 +8307,7 @@ endfunc
 
 func Butt_FindInOutput()
 	; Shift Key down (replace)..
-	if _IsPressed(10) then
+	if _IsPressed("10") then
 		FindInOutput(true)
 	else
 		FindInOutput(false)
@@ -8530,7 +8578,7 @@ func GenerateReport()
 
 	; SHIFT+Click to open in viewer/editor (grab this modifier NOW)..
 	local $shift_open = false
-	if _IsPressed(10) then $shift_open = true
+	if _IsPressed("10") then $shift_open = true
 
 	if IsWild($inputfile) then
 		ConsoleAdd("Cannot report on directories or multiple files!", @ScriptLineNumber)
@@ -8669,7 +8717,7 @@ func PlayInputFile()
 			if not FileExists($play_command) then
 				ConsoleAdd($play_command & " does not exist. Check the play_command setting inside ffe.ini.")
 			else
-				Run($play_command & " " & $inputfile)
+				Run('"' & $play_command & '" "' & $inputfile & '"')
 			endif
 	endselect
 endfunc
@@ -8819,7 +8867,7 @@ endfunc
 
 func BrowseForInputFile()
 	; Ctrl Key down..
-	if _IsPressed(11) then
+	if _IsPressed("11") then
 		OpenFolderInFileSelected()
 		return
 	endif
@@ -8841,7 +8889,7 @@ endfunc
 ; When Ctrl key is down, open the current outputfile directory with outputfile selected.
 ;
 func BrowseForOutputFile()
-	if _IsPressed(11) then
+	if _IsPressed("11") then
 		OpenFolderOutFileSelected()
 		return
 	endif
@@ -9955,7 +10003,7 @@ func CheckMouse()
 	; We set a $shifted flag to prevent updating the buttons every 1/100th second when nothing is happening
 	select
 
-		case _IsPressed(10) and WinActive($ffeGUI) and not $shifted
+		case _IsPressed("10") and WinActive($ffeGUI) and not $shifted
 			$shifted = true
 			; "Do It!" becomes script output..
 			GUICtrlSetData($butt_doit, "script output")
@@ -9969,7 +10017,7 @@ func CheckMouse()
 				GUICtrlSetFont($custom_buttons[$i], $custom_buttons_font_size-2)
 				GUICtrlSetData($custom_buttons[$i], "Edit " & $custom_buttons_array[$i][0])
 			next
-		case not _IsPressed(10) and $shifted
+		case not _IsPressed("10") and $shifted
 			GUICtrlSetData($butt_doit, "do it!")
 			GUICtrlSetData($butt_wipe, "wipe")
 			GUICtrlSetData($butt_quicktest, "short test")
@@ -10737,6 +10785,8 @@ endfunc
 #AutoIt3Wrapper_Run_Before=taskkill /F /T /IM ffe.exe
 ; But if you do, copying your new binary over (below) probably won't work.
 
+#AutoIt3Wrapper_Run_Before=del /f /q "..\ffe.zip"
+#AutoIt3Wrapper_Run_Before=del /f /q "..\ffe.hash"
 
 
 ; Tasks to perform AFTER compilation..
@@ -10772,14 +10822,9 @@ endfunc
 #AutoIt3Wrapper_Run_After=move /Y   "%outx64%" 							        "..\ffe\ffe.exe"
 #AutoIt3Wrapper_Run_After=copy /Y   ".\Resources\QuickStart.txt" 	  "..\ffe\QuickStart.txt"
 #AutoIt3Wrapper_Run_After=copy /Y   ".\Resources\ffe.ini" 					"..\ffe\Info\ffe.ini"
-#AutoIt3Wrapper_Run_After=copy /Y   ".\Itstory.txt" 							  "..\ffe\Info\Itstory.txt"
 
 
 ; RELEASE..
-
-; Delete old distros if hanging around.
-#AutoIt3Wrapper_Run_After=del /a "C:\Users\Dad\Documents\Dev\AutoIt\ffe\ffe.hash"
-#AutoIt3Wrapper_Run_After=del "C:\Users\Dad\Documents\Dev\AutoIt\ffe\ffe.zip"
 
 ; NOTE: The 7z and checksum program directories are in my %PATH% (System Properties >> Advanced >> Environment Variables).
 
